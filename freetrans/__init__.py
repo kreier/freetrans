@@ -16,7 +16,7 @@ __all__ = (
     "Translated",
     "Detected",
 )
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from freetrans.client import SyncTranslator, Translator
 from freetrans.constants import (

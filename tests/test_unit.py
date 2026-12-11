@@ -553,7 +553,7 @@ async def test_cli_execution_with_ipv4_flag(capsys):
 async def test_provider_selection_and_registry():
     """Verify provider selection, registry, and default behavior."""
     from freetrans.constants import ProviderError
-    from freetrans.providers import PROVIDERS, get_provider, register_provider
+    from freetrans.providers import get_provider, register_provider
     from freetrans.providers.base import BaseProvider
 
     # Default provider is google
@@ -627,4 +627,237 @@ async def test_cli_execution_with_provider_flag(capsys):
         mock_cls.assert_called_once_with(ipv4=False, provider="google")
         captured = capsys.readouterr()
         assert "안녕하세요" in captured.out
+
+
+def test_version_matches_pyproject_toml():
+    """Verify freetrans.__version__ matches version in pyproject.toml."""
+    import pathlib
+    import re
+    import sys
+
+    import freetrans
+
+    pyproject_path = pathlib.Path(__file__).resolve().parent.parent / "pyproject.toml"
+    raw = pyproject_path.read_text(encoding="utf-8")
+    if sys.version_info >= (3, 11):
+        import tomllib
+
+        expected_version = tomllib.loads(raw)["project"]["version"]
+    else:
+        match = re.search(r'^version\s*=\s*"([^"]+)"', raw, re.MULTILINE)
+        assert match is not None
+        expected_version = match.group(1)
+
+    assert freetrans.__version__ == expected_version
+
+
+@pytest.mark.asyncio
+async def test_translator_verify_and_follow_redirects_curl():
+    """Verify verify and follow_redirects kwargs on curl transport."""
+    default_t = Translator(transport="curl")
+    assert default_t.verify is True
+    assert default_t.follow_redirects is True
+    assert default_t.client.verify is True
+    assert default_t.client.allow_redirects is True
+    await default_t.aclose()
+
+    custom_t = Translator(
+        transport="curl",
+        verify="/path/to/ca.pem",
+        follow_redirects=False,
+    )
+    assert custom_t.verify == "/path/to/ca.pem"
+    assert custom_t.follow_redirects is False
+    assert custom_t.client.verify == "/path/to/ca.pem"
+    assert custom_t.client.allow_redirects is False
+    await custom_t.aclose()
+
+    disabled_t = Translator(transport="curl", verify=False)
+    assert disabled_t.verify is False
+    assert disabled_t.client.verify is False
+    await disabled_t.aclose()
+
+
+@pytest.mark.asyncio
+async def test_translator_verify_and_follow_redirects_httpx():
+    """Verify verify and follow_redirects kwargs on httpx transport."""
+    import ssl
+
+    import certifi
+
+    default_t = Translator(transport="httpx")
+    assert default_t.verify is True
+    assert default_t.follow_redirects is True
+    assert default_t.client.follow_redirects is True
+    await default_t.aclose()
+
+    custom_t = Translator(
+        transport="httpx",
+        verify=certifi.where(),
+        follow_redirects=False,
+    )
+    assert custom_t.verify == certifi.where()
+    assert custom_t.follow_redirects is False
+    assert custom_t.client.follow_redirects is False
+    assert isinstance(custom_t.client._transport._pool._ssl_context, ssl.SSLContext)
+    await custom_t.aclose()
+
+    disabled_t = Translator(transport="httpx", verify=False, follow_redirects=False)
+    assert disabled_t.verify is False
+    assert disabled_t.follow_redirects is False
+    assert disabled_t.client.follow_redirects is False
+    await disabled_t.aclose()
+
+
+def test_sync_translator_verify_and_follow_redirects():
+    """Verify SyncTranslator forwards verify and follow_redirects."""
+    with SyncTranslator(
+        transport="curl",
+        verify=False,
+        follow_redirects=False,
+    ) as sync_trans:
+        assert sync_trans.verify is False
+        assert sync_trans.follow_redirects is False
+        assert sync_trans.client.verify is False
+        assert sync_trans.client.allow_redirects is False
+
+
+@pytest.mark.asyncio
+async def test_cli_stdin_dash(capsys, monkeypatch):
+    """Verify _run_cli supports `freetrans -` reading from stdin."""
+    import argparse
+    import io
+    import sys
+
+    from freetrans.models import Translated
+
+    class FakeStdin(io.StringIO):
+        def __init__(self, value: str, tty: bool = False):
+            super().__init__(value)
+            self._tty = tty
+
+        def isatty(self) -> bool:
+            return self._tty
+
+    monkeypatch.setattr(sys, "stdin", FakeStdin("hello from stdin\n", tty=False))
+    args = argparse.Namespace(
+        text="-", dest="ko", src="en", detect=False, ipv4=False, provider="google"
+    )
+    with patch("freetrans.cli.Translator") as mock_cls:
+        instance = AsyncMock()
+        mock_cls.return_value.__aenter__.return_value = instance
+        instance.translate.return_value = Translated(
+            src="en",
+            dest="ko",
+            origin="hello from stdin",
+            text="stdin에서 안녕하세요",
+            pronunciation=None,
+        )
+        await _run_cli(args)
+        instance.translate.assert_awaited_once_with("hello from stdin", dest="ko", src="en")
+    captured = capsys.readouterr()
+    assert "stdin에서 안녕하세요" in captured.out
+
+
+def test_cli_main_stdin_pipe_and_errors(capsys, monkeypatch):
+    """Verify CLI main() supports piped stdin and errors on missing/empty input."""
+    import io
+    import sys
+
+    from freetrans.cli import main
+    from freetrans.models import Translated
+
+    class FakeStdin(io.StringIO):
+        def __init__(self, value: str, tty: bool = False):
+            super().__init__(value)
+            self._tty = tty
+
+        def isatty(self) -> bool:
+            return self._tty
+
+    # 1. Piped stdin via main() without positional text argument
+    monkeypatch.setattr(sys, "stdin", FakeStdin("piped hello\n", tty=False))
+    monkeypatch.setattr(sys, "argv", ["freetrans", "-d", "ko"])
+    with patch("freetrans.cli.Translator") as mock_cls:
+        instance = AsyncMock()
+        mock_cls.return_value.__aenter__.return_value = instance
+        instance.translate.return_value = Translated(
+            src="en",
+            dest="ko",
+            origin="piped hello",
+            text="파이프 안녕",
+            pronunciation=None,
+        )
+        main()
+        instance.translate.assert_awaited_once_with("piped hello", dest="ko", src="auto")
+    captured = capsys.readouterr()
+    assert "파이프 안녕" in captured.out
+
+    # 2. Missing text on TTY exits with code 2
+    monkeypatch.setattr(sys, "stdin", FakeStdin("", tty=True))
+    monkeypatch.setattr(sys, "argv", ["freetrans", "-d", "ko"])
+    with pytest.raises(SystemExit) as exc_tty:
+        main()
+    assert exc_tty.value.code == 2
+
+    # 3. Empty piped stdin exits with code 2
+    monkeypatch.setattr(sys, "stdin", FakeStdin("\n", tty=False))
+    monkeypatch.setattr(sys, "argv", ["freetrans", "-", "-d", "ko"])
+    with pytest.raises(SystemExit) as exc_empty:
+        main()
+    assert exc_empty.value.code == 2
+
+
+@pytest.mark.asyncio
+async def test_webapp_missing_tkk_error_handling(caplog):
+    """Verify missing TKK propagates TranslationError when raise_exception=True and warns when False."""
+    import logging
+
+    from freetrans.constants import TranslationError
+
+    class MissingTkkResponse:
+        status_code = 200
+        text = "<html>no tkk token present</html>"
+
+    # raise_exception=True propagates descriptive TranslationError
+    translator_strict = Translator(
+        service_urls=["translate.google.com"],
+        transport="httpx",
+        raise_exception=True,
+    )
+    with patch.object(
+        translator_strict.client,
+        "get",
+        new=AsyncMock(return_value=MissingTkkResponse()),
+    ):
+        with pytest.raises(TranslationError, match="Failed to extract TKK token"):
+            await translator_strict.translate("hello", dest="ko")
+    await translator_strict.aclose()
+
+    # raise_exception=False logs a warning and falls back cleanly
+    mock_trans_body = json.dumps([
+        [["안녕하세요", "hello", None, None, 1]],
+        None,
+        "en",
+    ])
+
+    class TranslateResponse:
+        status_code = 200
+        text = mock_trans_body
+
+    translator_silent = Translator(
+        service_urls=["translate.google.com"],
+        transport="httpx",
+        raise_exception=False,
+    )
+    with patch.object(
+        translator_silent.client,
+        "get",
+        new=AsyncMock(side_effect=[MissingTkkResponse(), TranslateResponse()]),
+    ):
+        with caplog.at_level(logging.WARNING, logger="freetrans"):
+            res = await translator_silent.translate("hello", dest="ko")
+            assert res.text == "안녕하세요"
+            assert "Token acquisition failed" in caplog.text
+    await translator_silent.aclose()
 

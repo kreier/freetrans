@@ -183,6 +183,20 @@ options = {
 translator = Translator(curl_options=options)
 ```
 
+### SSL Verification & Redirects
+
+Both `curl` and `httpx` transports support unified `verify` and `follow_redirects` options on `Translator` and `SyncTranslator`:
+
+```python
+from freetrans import Translator
+
+# Custom CA bundle or corporate proxy certificate, and disable redirects if needed
+translator = Translator(
+    verify="/path/to/ca-bundle.crt",  # True (default), False, or CA bundle path
+    follow_redirects=True,            # True (default) or False
+)
+```
+
 ---
 
 ## Command Line Interface (CLI)
@@ -203,6 +217,10 @@ freetrans -c "Bonjour tout le monde"
 
 # Force IPv4 resolution
 freetrans "Welcome home" -d de -4
+
+# Pipe input via stdin (explicit '-' or piped directly)
+echo "Hello world" | freetrans -d ko
+freetrans - -d es < input.txt
 
 # Specify provider
 freetrans "Hello friend" -d zh-cn -p google
@@ -230,6 +248,8 @@ freetrans "Hello friend" -d zh-cn -p google
    ```
 
 All parameters, methods, return objects (`Translated`, `Detected`), and exceptions are 100% compatible.
+
+> **Note:** Google Translate's unofficial web endpoints currently enforce a single-request limit of approximately **5,000 characters**.
 
 ---
 

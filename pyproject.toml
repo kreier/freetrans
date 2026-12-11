@@ -1,6 +1,6 @@
 [project]
 name = "freetrans-py"
-version = "0.1.0"
+version = "0.2.0"
 description = "Free, open translation across multiple providers with curl-cffi anti-rate-limiting"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -15,7 +15,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Education",
     "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: Apache Software License",
     "Operating System :: POSIX",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: MacOS :: MacOS X",

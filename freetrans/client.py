@@ -12,12 +12,10 @@ from freetrans.constants import (
     DEFAULT_CLIENT_SERVICE_URLS,
     DEFAULT_RAISE_EXCEPTION,
     DEFAULT_USER_AGENT,
-    RateLimitError,
-    TranslationError,
 )
 from freetrans.models import Detected, Translated
 from freetrans.providers import get_provider
-from freetrans.providers.google import _normalize_lang
+from freetrans.providers.google import _normalize_lang  # noqa: F401
 
 try:
     from curl_cffi.requests import AsyncSession
@@ -48,6 +46,10 @@ class Translator:
     :param curl_options: custom libcurl options dictionary.
     :param ipv4: if True, force IPv4 DNS resolution (avoids 30s timeouts on broken IPv6).
     :param ip_resolve: IP resolution strategy ('v4', 'v6', 'any', or int 0, 1, 2).
+    :param verify: SSL certificate verification toggle (`True`/`False`) or path to a CA bundle
+                   file or directory. Defaults to `True`.
+    :param follow_redirects: if `True`, follow HTTP redirects automatically across both
+                             transports. Defaults to `True`.
     :param provider: translation provider to use (default: 'google').
     """
 
@@ -66,6 +68,8 @@ class Translator:
         curl_options: typing.Optional[typing.Dict[typing.Any, typing.Any]] = None,
         ipv4: bool = False,
         ip_resolve: typing.Optional[typing.Union[int, str]] = None,
+        verify: typing.Union[bool, str] = True,
+        follow_redirects: bool = True,
         provider: str = "google",
         **kwargs: typing.Any,
     ):
@@ -88,6 +92,8 @@ class Translator:
             "curl_options": curl_options,
             "ipv4": ipv4,
             "ip_resolve": ip_resolve,
+            "verify": verify,
+            "follow_redirects": follow_redirects,
         }
         provider_kwargs.update(kwargs)
 
@@ -162,6 +168,14 @@ class Translator:
     def ip_resolve(self) -> typing.Optional[typing.Union[int, str]]:
         return getattr(self._provider, "ip_resolve", None)
 
+    @property
+    def verify(self) -> typing.Union[bool, str]:
+        return getattr(self._provider, "verify", True)
+
+    @property
+    def follow_redirects(self) -> bool:
+        return getattr(self._provider, "follow_redirects", True)
+
     async def __aenter__(self):
         return self
 
@@ -228,6 +242,8 @@ class Translator:
             curl_options=self.curl_options,
             ipv4=self.ipv4,
             ip_resolve=self.ip_resolve,
+            verify=self.verify,
+            follow_redirects=self.follow_redirects,
             provider=self.provider,
         ) as sync_trans:
             return sync_trans.translate(text, dest=dest, src=src, **kwargs)
@@ -247,6 +263,8 @@ class Translator:
             curl_options=self.curl_options,
             ipv4=self.ipv4,
             ip_resolve=self.ip_resolve,
+            verify=self.verify,
+            follow_redirects=self.follow_redirects,
             provider=self.provider,
         ) as sync_trans:
             return sync_trans.detect(text, **kwargs)
@@ -270,6 +288,8 @@ class SyncTranslator:
         curl_options: typing.Optional[typing.Dict[typing.Any, typing.Any]] = None,
         ipv4: bool = False,
         ip_resolve: typing.Optional[typing.Union[int, str]] = None,
+        verify: typing.Union[bool, str] = True,
+        follow_redirects: bool = True,
         provider: str = "google",
         **kwargs: typing.Any,
     ):
@@ -294,6 +314,8 @@ class SyncTranslator:
                 curl_options=curl_options,
                 ipv4=ipv4,
                 ip_resolve=ip_resolve,
+                verify=verify,
+                follow_redirects=follow_redirects,
                 provider=provider,
                 **kwargs,
             )
@@ -340,6 +362,14 @@ class SyncTranslator:
     @property
     def ip_resolve(self) -> typing.Optional[typing.Union[int, str]]:
         return self._async_translator.ip_resolve
+
+    @property
+    def verify(self) -> typing.Union[bool, str]:
+        return self._async_translator.verify
+
+    @property
+    def follow_redirects(self) -> bool:
+        return self._async_translator.follow_redirects
 
     def _run_coroutine(self, coro: typing.Coroutine) -> typing.Any:
         future = asyncio.run_coroutine_threadsafe(coro, self._loop)

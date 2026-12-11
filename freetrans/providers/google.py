@@ -2,12 +2,14 @@
 
 import asyncio
 import logging
+import os
 import random
 import re
+import ssl
 import typing
 
 import httpx
-from httpx import ConnectTimeout, Response, Timeout
+from httpx import ConnectTimeout, Timeout
 from httpx._types import ProxyTypes
 
 from freetrans import urls, utils
@@ -49,6 +51,17 @@ def _normalize_lang(code: str) -> str:
     return code
 
 
+def _resolve_httpx_verify(
+    verify: typing.Union[bool, str, ssl.SSLContext],
+) -> typing.Union[bool, ssl.SSLContext]:
+    """Convert string CA bundle paths into an SSLContext for httpx>=0.28 compatibility."""
+    if isinstance(verify, str):
+        if os.path.isdir(verify):
+            return ssl.create_default_context(capath=verify)
+        return ssl.create_default_context(cafile=verify)
+    return verify
+
+
 try:
     from curl_cffi.requests import AsyncSession
     from curl_cffi.requests.exceptions import RequestException as CurlRequestException
@@ -83,6 +96,8 @@ class GoogleProvider(BaseProvider):
         curl_options: typing.Optional[typing.Dict[typing.Any, typing.Any]] = None,
         ipv4: bool = False,
         ip_resolve: typing.Optional[typing.Union[int, str]] = None,
+        verify: typing.Union[bool, str] = True,
+        follow_redirects: bool = True,
     ):
         if proxies is not None and proxy is None:
             proxy = proxies
@@ -108,6 +123,8 @@ class GoogleProvider(BaseProvider):
         self.impersonate = impersonate
         self.ipv4 = ipv4
         self.ip_resolve = ip_resolve
+        self.verify = verify
+        self.follow_redirects = follow_redirects
 
         resolved_curl_options: typing.Dict[typing.Any, typing.Any] = {}
         if curl_options:
@@ -163,6 +180,8 @@ class GoogleProvider(BaseProvider):
                     "User-Agent": user_agent,
                 },
                 "curl_options": resolved_curl_options,
+                "verify": verify,
+                "allow_redirects": follow_redirects,
             }
             if timeout_sec is not None:
                 session_kwargs["timeout"] = timeout_sec
@@ -181,6 +200,8 @@ class GoogleProvider(BaseProvider):
             self.client = httpx.AsyncClient(
                 http2=http2,
                 proxy=proxy,
+                verify=_resolve_httpx_verify(verify),
+                follow_redirects=follow_redirects,
                 headers={
                     "User-Agent": user_agent,
                 },

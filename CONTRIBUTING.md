@@ -19,9 +19,19 @@ Contributions to `freetrans` are welcome! Here's how to get involved.
    uv sync --all-extras --all-groups
    ```
 
-3. Run the test suite:
+3. Run tests, linting, and local builds:
    ```bash
-   pytest
+   # Run deterministic offline unit tests
+   uv run pytest -m "not live"
+
+   # Run live integration tests (requires internet)
+   uv run pytest -m live
+
+   # Run linter
+   uv run ruff check freetrans tests
+
+   # Build wheel and sdist locally
+   uv build
    ```
 
 ---
@@ -40,6 +50,6 @@ To add a new free translation provider:
 
 ## Pull Request Guidelines
 
-- Follow existing code style and formatting (`ruff check .`).
-- Ensure all tests pass (`pytest`).
+- Follow existing code style and formatting (`uv run ruff check freetrans tests`).
+- Ensure all offline tests pass (`uv run pytest -m "not live"`).
 - Document new features or providers in `CHANGELOG.md` and `README.md`.
