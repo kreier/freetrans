@@ -4,6 +4,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python Version](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
 [![GitHub Repo](https://img.shields.io/badge/github-kreier%2Ffreetrans-blue.svg)](https://github.com/kreier/freetrans)
+![GitHub Release](https://img.shields.io/github/v/release/kreier/freetrans)
 
 **freetrans** is a free, open translation library for Python across multiple providers.
 
